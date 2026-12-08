@@ -1,0 +1,134 @@
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+
+// ------------------------------
+// CONFIGURACIÓN DE PINES
+// ------------------------------
+#define ONE_WIRE_BUS 7
+
+const int pinPH = A0;
+const int pinTurbidez = A1;
+
+// ------------------------------
+// CONFIGURACIÓN DE SENSORES Y LCD
+// ------------------------------
+OneWire oneWire(ONE_WIRE_BUS);
+DallasTemperature sensors(&oneWire);
+
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// ------------------------------
+// CONFIGURACIÓN INICIAL
+// ------------------------------
+void setup() {
+  Serial.begin(9600);
+
+  sensors.begin();
+
+  lcd.init();
+  lcd.backlight();
+
+  lcd.setCursor(0, 0);
+  lcd.print(" Monitoreo IoT");
+
+  lcd.setCursor(0, 1);
+  lcd.print("  Agua Activo");
+
+  delay(2000);
+
+  lcd.clear();
+}
+
+// ------------------------------
+// PROGRAMA PRINCIPAL
+// ------------------------------
+void loop() {
+
+  // 1. LECTURA DEL SENSOR DE pH
+  int lecturaPH = analogRead(pinPH);
+
+  float voltajePH = lecturaPH * (5.0 / 1023.0);
+  float valorPH = voltajePH * (14.0 / 5.0);
+
+  // 2. LECTURA DEL SENSOR DE TURBIDEZ
+  int lecturaTurbidez = analogRead(pinTurbidez);
+
+  float voltajeTurbidez = lecturaTurbidez * (5.0 / 1023.0);
+
+  float valorTurbidez = (5.0 - voltajeTurbidez) * 200.0;
+
+  if (valorTurbidez < 0) {
+    valorTurbidez = 0;
+  }
+
+  // 3. LECTURA DEL SENSOR DE TEMPERATURA
+  sensors.requestTemperatures();
+
+  float valorTemperatura = sensors.getTempCByIndex(0);
+
+  // 4. VISUALIZACIÓN EN LA PANTALLA LCD
+
+  // Primera línea: pH y turbidez
+  lcd.setCursor(0, 0);
+  lcd.print("                ");
+
+  lcd.setCursor(0, 0);
+  lcd.print("pH:");
+  lcd.print(valorPH, 1);
+  lcd.print(" T:");
+  lcd.print((int)valorTurbidez);
+
+  // Segunda línea: temperatura
+  lcd.setCursor(0, 1);
+  lcd.print("                ");
+
+  lcd.setCursor(0, 1);
+
+  // Comprobar errores del DS18B20
+  if (valorTemperatura == -127.00 ||
+      valorTemperatura == 85.00) {
+
+    lcd.print("TEMP: ERROR");
+
+  } else {
+
+    lcd.print(valorTemperatura, 1);
+    lcd.print("C ");
+
+    if (valorTemperatura < 15.0) {
+      lcd.print("FRIO");
+
+    } else if (valorTemperatura <= 25.0) {
+      lcd.print("AMBIENTE");
+
+    } else {
+      lcd.print("CALIENTE");
+    }
+  }
+
+  // 5. ENVÍO DE DATOS EN FORMATO JSON
+  Serial.print("{\"pH\":");
+  Serial.print(valorPH, 2);
+
+  Serial.print(",\"turbidez\":");
+  Serial.print(valorTurbidez, 1);
+
+  Serial.print(",\"temp\":");
+
+  // Si existe un error, enviar null
+  if (valorTemperatura == -127.00 ||
+      valorTemperatura == 85.00) {
+
+    Serial.println("null}");
+
+  } else {
+
+    Serial.print(valorTemperatura, 1);
+    Serial.println("}");
+  }
+
+  // 6. ESPERA DE 1.5 SEGUNDOS
+  delay(1500);
+}
